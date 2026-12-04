@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FacePay: Invisible Portrait Payment Studio</title>
+  <meta name="theme-color" content="#0a0a0b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="FacePay" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
+  <link rel="apple-touch-icon" href="assets/icon-192.png" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="assets/logo.svg" alt="" width="28" height="28" />
+        <div class="brand-text">
+          <span class="brand-name">FacePay</span>
+          <span class="brand-tagline">Invisible Portrait Payment Studio</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="install-btn" class="ghost-btn install-btn hidden" type="button">
+          Install App
+        </button>
+        <nav class="mode-switch" role="tablist" aria-label="Workspace mode">
+        <button
+          id="tab-create"
+          class="mode-btn is-active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-create"
+          type="button"
+        >
+          Create
+        </button>
+        <button
+          id="tab-scan"
+          class="mode-btn"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-scan"
+          type="button"
+        >
+          Scan &amp; Pay
+        </button>
+      </nav>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- CREATE PANEL -->
+      <section id="panel-create" class="panel is-active" role="tabpanel" aria-labelledby="tab-create">
+        <div class="hero">
+          <h1>Your portrait, quietly payable.</h1>
+          <p class="subtitle">
+            Hide a UPI ID inside any portrait as an invisible pattern. No QR code. Decoded on the device, from the saved file or a live camera.
+          </p>
+        </div>
+
+        <div class="grid-two">
+          <!-- Step 1: Portrait Upload -->
+          <div class="card">
+            <div class="card-header">
+              <span class="step-label">01</span>
+              <h2>Portrait Photograph</h2>
+            </div>
+
+            <div id="create-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload or drag and drop a portrait photograph">
+              <input id="create-file-input" type="file" accept="image/*" hidden />
+              <div id="create-drop-empty" class="dropzone-empty">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                  <path d="M12 16V4m0 0-4 4m4-4 4 4" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <p class="drop-title">Drop portrait here or <span class="link-text">browse</span></p>
+                <p class="drop-hint">PNG, JPG, or WebP · Processed 100% locally</p>
+              </div>
+              <div id="create-drop-preview" class="dropzone-preview hidden">
+                <img id="create-thumb" alt="Uploaded portrait preview" />
+                <button id="create-change-btn" class="ghost-btn small" type="button">Replace photo</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: UPI Details -->
+          <div class="card">
+            <div class="card-header">
+              <span class="step-label">02</span>
+              <h2>UPI Payment Details</h2>
+            </div>
+
+            <form id="create-form" class="form-stack" novalidate>
+              <div class="field">
+                <label for="recipient-name">Recipient Name</label>
+                <input
+                  id="recipient-name"
+                  type="text"
+                  placeholder="e.g. Aarav Mehta"
+                  autocomplete="name"
+                  maxlength="64"
+                  required
+                />
+              </div>
+
+              <div class="field">
+                <label for="upi-id">UPI ID (VPA)</label>
+                <input
+                  id="upi-id"
+                  type="text"
+                  placeholder="e.g. aarav@okicici"
+                  autocomplete="off"
+                  autocapitalize="none"
+                  spellcheck="false"
+                  required
+                />
+                <span class="field-hint">Standard Virtual Payment Address format: handle@bank</span>
+              </div>
+
+              <div id="create-error" class="alert alert-error hidden" role="alert"></div>
+
+              <button id="generate-btn" class="primary-btn" type="submit">
+                Generate FacePay Portrait
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- Step 3: Side-by-side Preview & Output -->
+        <div id="create-result" class="result-section hidden">
+          <div class="section-head">
+            <div>
+              <h2>Generated FacePay Portrait</h2>
+              <p id="embed-metrics" class="metrics-text"></p>
+            </div>
+            <div class="action-row">
+              <button id="test-scan-btn" class="secondary-btn" type="button">Test in Scanner</button>
+              <button id="download-btn" class="primary-btn" type="button">Download PNG</button>
+            </div>
+          </div>
+
+          <div class="compare-grid">
+            <figure class="compare-card">
+              <div class="compare-img-wrap">
+                <canvas id="canvas-original"></canvas>
+              </div>
+              <figcaption>
+                <span>Original Portrait</span>
+                <span class="badge">Unmodified</span>
+              </figcaption>
+            </figure>
+
+            <figure class="compare-card">
+              <div class="compare-img-wrap">
+                <canvas id="canvas-watermarked"></canvas>
+              </div>
+              <figcaption>
+                <span>FacePay Portrait</span>
+                <span class="badge badge-dark">Hidden data</span>
+              </figcaption>
+            </figure>
+          </div>
+
+          <div class="card qr-payload-card">
+            <div class="qr-details">
+              <span class="step-label">HIDDEN IN THE IMAGE</span>
+              <h3>No QR code, no visible mark</h3>
+              <p class="qr-explain">
+                The text below is spread across the whole picture as an invisible pattern. It is read back from the saved file or a live camera. Not yet tested on a real phone camera.
+              </p>
+              <code id="upi-uri-display" class="mono-box"></code>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCAN & PAY PANEL -->
+      <section id="panel-scan" class="panel" role="tabpanel" aria-labelledby="tab-scan" hidden>
+        <div class="hero">
+          <h1>Read, then confirm before paying.</h1>
+          <p class="subtitle">
+            Read the UPI ID hidden in a FacePay portrait. It is not verified: confirm the recipient in your UPI app before paying.
+          </p>
+        </div>
+
+        <div class="scan-layout">
+          <div class="card">
+            <div class="card-header">
+              <span class="step-label">01</span>
+              <h2>Live Scan FacePay</h2>
+            </div>
+
+            <div id="scan-camera-wrap" class="camera-wrap">
+              <div class="camera-stage">
+                <video id="scan-video" autoplay playsinline muted></video>
+                <div class="camera-reticle" aria-hidden="true"></div>
+                <span id="camera-badge" class="camera-badge">Starting camera…</span>
+              </div>
+              <p class="notice-text">
+                Point the camera at a FacePay portrait, hold it flat and fill the frame. Reading takes a few seconds.
+              </p>
+            </div>
+
+            <div class="or-divider"><span>or upload image</span></div>
+
+            <div id="scan-upload-wrap">
+              <div id="scan-dropzone" class="dropzone dropzone-compact" tabindex="0" role="button" aria-label="Upload or drag and drop a FacePay portrait to decode">
+                <input id="scan-file-input" type="file" accept="image/*" hidden />
+                <div id="scan-drop-empty" class="dropzone-empty">
+                  <p class="drop-title">Drop FacePay portrait here or <span class="link-text">browse</span></p>
+                  <p class="drop-hint">PNG recommended; resizing and light compression are fine</p>
+                </div>
+                <div id="scan-drop-preview" class="dropzone-preview hidden">
+                  <img id="scan-thumb" alt="Uploaded FacePay image preview" />
+                  <button id="scan-change-btn" class="ghost-btn small" type="button">Scan another image</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="scan-status" class="alert hidden" role="status"></div>
+          </div>
+
+          <div id="scan-result-card" class="card hidden">
+            <div class="card-header">
+              <span class="step-label">02</span>
+              <h2>Payment Summary</h2>
+            </div>
+
+            <div class="summary-list">
+              <div class="summary-item">
+                <span class="summary-label">Recipient Name</span>
+                <span id="decoded-name" class="summary-value"></span>
+              </div>
+              <div class="summary-item">
+                <span class="summary-label">UPI ID</span>
+                <span id="decoded-upi" class="summary-value mono"></span>
+              </div>
+            </div>
+
+            <div class="field amount-field">
+              <label for="pay-amount">Payment Amount (INR)</label>
+              <div class="amount-input-wrap">
+                <span class="currency-prefix">₹</span>
+                <input
+                  id="pay-amount"
+                  type="number"
+                  min="1"
+                  max="100000"
+                  step="0.01"
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+
+            <label class="confirm-check">
+              <input id="confirm-checkbox" type="checkbox" />
+              <span>The details above come from the image and are not verified. I will confirm the recipient in my UPI app.</span>
+            </label>
+
+            <div id="pay-error" class="alert alert-error hidden" role="alert"></div>
+
+            <div class="pay-actions">
+              <a
+                id="proceed-pay-btn"
+                class="primary-btn pay-link is-disabled"
+                href="#"
+                aria-disabled="true"
+              >
+                Open UPI App to Pay
+              </a>
+
+              <div class="upi-apps-row" aria-label="Open directly in a specific UPI app">
+                <a class="app-pill is-disabled" data-scheme="tez://upi/pay" href="#" aria-disabled="true">Google Pay</a>
+                <a class="app-pill is-disabled" data-scheme="phonepe://pay" href="#" aria-disabled="true">PhonePe</a>
+                <a class="app-pill is-disabled" data-scheme="paytmmp://pay" href="#" aria-disabled="true">Paytm</a>
+              </div>
+            </div>
+
+            <div id="pay-qr-wrap" class="pay-qr-wrap hidden">
+              <canvas id="canvas-pay-qr" aria-label="Payment UPI QR code"></canvas>
+              <p class="notice-text">
+                On desktop? Scan this QR directly with Google Pay, PhonePe, or Paytm on your phone.
+              </p>
+            </div>
+
+            <p id="upi-launch-note" class="notice-text">
+              Clicking above opens a <code>upi://pay</code> (or app-specific) link in your installed UPI app. FacePay cannot verify payment completion — always confirm status inside your UPI provider app.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
