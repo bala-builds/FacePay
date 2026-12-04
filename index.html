@@ -192,25 +192,49 @@
 
         <div class="scan-layout">
           <div class="card">
-            <div class="card-header">
-              <span class="step-label">01</span>
-              <h2>Import FacePay Image</h2>
+            <div class="card-header card-header-split">
+              <div class="card-header-left">
+                <span class="step-label">01</span>
+                <h2>Scan FacePay Image</h2>
+              </div>
+              <div class="mode-switch scan-source-switch" role="group" aria-label="Scan input source">
+                <button id="scan-mode-upload" class="mode-btn is-active" type="button">Upload</button>
+                <button id="scan-mode-camera" class="mode-btn" type="button">Live Camera</button>
+              </div>
             </div>
 
-            <div id="scan-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload or drag and drop a FacePay portrait to decode">
-              <input id="scan-file-input" type="file" accept="image/*" hidden />
-              <div id="scan-drop-empty" class="dropzone-empty">
-                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                  <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" stroke-linecap="round" />
-                  <path d="M8 12h8" stroke-linecap="round" />
-                </svg>
-                <p class="drop-title">Drop FacePay portrait here or <span class="link-text">browse</span></p>
-                <p class="drop-hint">Lossless PNG recommended for reliable extraction</p>
+            <div id="scan-upload-wrap">
+              <div id="scan-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload or drag and drop a FacePay portrait to decode">
+                <input id="scan-file-input" type="file" accept="image/*" hidden />
+                <div id="scan-drop-empty" class="dropzone-empty">
+                  <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                    <path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" stroke-linecap="round" />
+                    <path d="M8 12h8" stroke-linecap="round" />
+                  </svg>
+                  <p class="drop-title">Drop FacePay portrait here or <span class="link-text">browse</span></p>
+                  <p class="drop-hint">Lossless PNG recommended for reliable extraction</p>
+                </div>
+                <div id="scan-drop-preview" class="dropzone-preview hidden">
+                  <img id="scan-thumb" alt="Uploaded FacePay image preview" />
+                  <button id="scan-change-btn" class="ghost-btn small" type="button">Scan another image</button>
+                </div>
               </div>
-              <div id="scan-drop-preview" class="dropzone-preview hidden">
-                <img id="scan-thumb" alt="Uploaded FacePay image preview" />
-                <button id="scan-change-btn" class="ghost-btn small" type="button">Scan another image</button>
+            </div>
+
+            <div id="scan-camera-wrap" class="camera-wrap hidden">
+              <div class="camera-stage">
+                <video id="scan-video" autoplay playsinline muted></video>
+                <div class="camera-reticle" aria-hidden="true"></div>
+                <span id="camera-badge" class="camera-badge">Scanning…</span>
               </div>
+              <div class="camera-controls">
+                <button id="camera-capture-btn" class="primary-btn small-btn" type="button">Capture &amp; Scan</button>
+                <button id="camera-flip-btn" class="secondary-btn small-btn" type="button">Switch Camera</button>
+                <button id="camera-stop-btn" class="ghost-btn" type="button">Stop</button>
+              </div>
+              <p class="notice-text">
+                Align the FacePay portrait inside the frame. Live camera decoding is experimental — if glare or compression blocks extraction, use <strong>Upload</strong> with the PNG file.
+              </p>
             </div>
 
             <div id="scan-status" class="alert hidden" role="status"></div>
@@ -286,12 +310,6 @@
         </div>
       </section>
     </main>
-
-    <footer class="footer">
-      <p>
-        <strong>Experimental Notice:</strong> FacePay embeds data using 2D DCT luminance watermarking in your browser. Robustness against WhatsApp compression, aggressive resizing, and screenshots is experimental; share as an uncompressed PNG or file for best results.
-      </p>
-    </footer>
   </div>
 
   <script type="module" src="js/app.js"></script>

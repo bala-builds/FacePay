@@ -16,6 +16,9 @@ const state = {
   lastFileName: 'facepay-portrait.png',
   decodedUpi: null,
   deferredInstallPrompt: null,
+  cameraStream: null,
+  cameraTimer: null,
+  cameraFacing: 'environment',
 };
 
 // --- Tab Switching ---
@@ -26,6 +29,9 @@ const panelScan = $('panel-scan');
 
 function switchMode(mode) {
   const isCreate = mode === 'create';
+  if (isCreate && typeof stopCamera === 'function') {
+    stopCamera();
+  }
   tabCreate.classList.toggle('is-active', isCreate);
   tabScan.classList.toggle('is-active', !isCreate);
   tabCreate.setAttribute('aria-selected', String(isCreate));
@@ -285,6 +291,46 @@ confirmCheckbox.addEventListener('change', () => {
   updatePayButtonState();
 });
 
+function extractFromSource(source, width, height) {
+  const offscreen = document.createElement('canvas');
+  offscreen.width = width;
+  offscreen.height = height;
+  const ctx = offscreen.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, width, height);
+
+  let extraction = extractWatermark(ctx.getImageData(0, 0, width, height));
+  if (!extraction.found) {
+    const target = computeWorkingDimensions(width, height);
+    if (target.width !== width || target.height !== height) {
+      offscreen.width = target.width;
+      offscreen.height = target.height;
+      ctx.drawImage(source, 0, 0, target.width, target.height);
+      extraction = extractWatermark(ctx.getImageData(0, 0, target.width, target.height));
+    }
+  }
+  return extraction;
+}
+
+function applyDecodedPayload(payload) {
+  const parsed = parseUpiUri(payload);
+  if (!parsed.valid) {
+    showAlert(scanStatus, parsed.error || 'Extracted data is not a valid UPI payload.');
+    return false;
+  }
+
+  state.decodedUpi = parsed;
+  $('decoded-name').textContent = parsed.pn;
+  $('decoded-upi').textContent = parsed.pa;
+  if (parsed.am) {
+    payAmountInput.value = parsed.am;
+  }
+
+  showAlert(scanStatus, 'Embedded UPI payment data extracted and verified.', 'success');
+  scanResultCard.classList.remove('hidden');
+  updatePayButtonState();
+  return true;
+}
+
 async function handleScanFile(file) {
   hideAlert(scanStatus);
   resetScanResult();
@@ -298,26 +344,7 @@ async function handleScanFile(file) {
     $('scan-drop-empty').classList.add('hidden');
     $('scan-drop-preview').classList.remove('hidden');
 
-    const offscreen = document.createElement('canvas');
-    offscreen.width = img.naturalWidth;
-    offscreen.height = img.naturalHeight;
-    const ctx = offscreen.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(img, 0, 0);
-
-    const imageData = ctx.getImageData(0, 0, offscreen.width, offscreen.height);
-    let extraction = extractWatermark(imageData);
-
-    // Fallback: if image was slightly scaled, try snapping to canonical working dimensions
-    if (!extraction.found) {
-      const target = computeWorkingDimensions(img.naturalWidth, img.naturalHeight);
-      if (target.width !== img.naturalWidth || target.height !== img.naturalHeight) {
-        offscreen.width = target.width;
-        offscreen.height = target.height;
-        ctx.drawImage(img, 0, 0, target.width, target.height);
-        extraction = extractWatermark(ctx.getImageData(0, 0, target.width, target.height));
-      }
-    }
-
+    const extraction = extractFromSource(img, img.naturalWidth, img.naturalHeight);
     if (!extraction.found) {
       showAlert(
         scanStatus,
@@ -326,26 +353,144 @@ async function handleScanFile(file) {
       return;
     }
 
-    const parsed = parseUpiUri(extraction.payload);
-    if (!parsed.valid) {
-      showAlert(scanStatus, parsed.error || 'Extracted data is not a valid UPI payload.');
-      return;
-    }
-
-    state.decodedUpi = parsed;
-    $('decoded-name').textContent = parsed.pn;
-    $('decoded-upi').textContent = parsed.pa;
-    if (parsed.am) {
-      payAmountInput.value = parsed.am;
-    }
-
-    showAlert(scanStatus, 'Embedded UPI payment data extracted and verified.', 'success');
-    scanResultCard.classList.remove('hidden');
-    updatePayButtonState();
+    applyDecodedPayload(extraction.payload);
   } catch (err) {
     showAlert(scanStatus, err.message);
   }
 }
+
+// --- Live Camera Scanning ---
+const scanModeUpload = $('scan-mode-upload');
+const scanModeCamera = $('scan-mode-camera');
+const scanUploadWrap = $('scan-upload-wrap');
+const scanCameraWrap = $('scan-camera-wrap');
+const scanVideo = $('scan-video');
+const cameraBadge = $('camera-badge');
+
+function stopCamera() {
+  if (state.cameraTimer) {
+    clearInterval(state.cameraTimer);
+    state.cameraTimer = null;
+  }
+  if (state.cameraStream) {
+    for (const track of state.cameraStream.getTracks()) {
+      track.stop();
+    }
+    state.cameraStream = null;
+  }
+  scanVideo.srcObject = null;
+}
+
+function scanCurrentVideoFrame(isManual = false) {
+  if (!state.cameraStream || scanVideo.readyState < 2) return;
+  const vw = scanVideo.videoWidth;
+  const vh = scanVideo.videoHeight;
+  if (!vw || !vh) return;
+
+  // 1. Try full frame
+  let extraction = extractFromSource(scanVideo, vw, vh);
+
+  // 2. Try center reticle crop (72% of frame)
+  if (!extraction.found) {
+    const cw = Math.round(vw * 0.72);
+    const ch = Math.round(vh * 0.72);
+    const sx = Math.round((vw - cw) / 2);
+    const sy = Math.round((vh - ch) / 2);
+    const cropCanvas = document.createElement('canvas');
+    const target = computeWorkingDimensions(cw, ch);
+    cropCanvas.width = target.width;
+    cropCanvas.height = target.height;
+    cropCanvas
+      .getContext('2d', { willReadFrequently: true })
+      .drawImage(scanVideo, sx, sy, cw, ch, 0, 0, target.width, target.height);
+    extraction = extractWatermark(
+      cropCanvas.getContext('2d').getImageData(0, 0, target.width, target.height)
+    );
+  }
+
+  if (extraction.found && applyDecodedPayload(extraction.payload)) {
+    cameraBadge.textContent = 'Decoded!';
+    stopCamera();
+    return;
+  }
+
+  if (isManual) {
+    showAlert(
+      scanStatus,
+      'No FacePay watermark detected in this frame. Hold steady, reduce glare, or switch to Upload for lossless PNG extraction.'
+    );
+  }
+}
+
+async function startCamera() {
+  hideAlert(scanStatus);
+  resetScanResult();
+  stopCamera();
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showAlert(
+      scanStatus,
+      'Live camera access requires a supported browser over HTTPS or localhost.'
+    );
+    return;
+  }
+
+  cameraBadge.textContent = 'Starting camera…';
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: { ideal: state.cameraFacing },
+        width: { ideal: 1280 },
+        height: { ideal: 1280 },
+      },
+      audio: false,
+    });
+    state.cameraStream = stream;
+    scanVideo.srcObject = stream;
+    await scanVideo.play();
+    cameraBadge.textContent = 'Scanning…';
+
+    state.cameraTimer = setInterval(() => scanCurrentVideoFrame(false), 650);
+  } catch (err) {
+    const msg =
+      err.name === 'NotAllowedError'
+        ? 'Camera permission was denied. Allow camera access or use Upload.'
+        : 'Could not start camera. Check device permissions or use Upload.';
+    showAlert(scanStatus, msg);
+    cameraBadge.textContent = 'Camera unavailable';
+  }
+}
+
+function setScanInputMode(mode) {
+  const isCamera = mode === 'camera';
+  scanModeUpload.classList.toggle('is-active', !isCamera);
+  scanModeCamera.classList.toggle('is-active', isCamera);
+  scanUploadWrap.classList.toggle('hidden', isCamera);
+  scanCameraWrap.classList.toggle('hidden', !isCamera);
+
+  if (isCamera) {
+    startCamera();
+  } else {
+    stopCamera();
+  }
+}
+
+scanModeUpload.addEventListener('click', () => setScanInputMode('upload'));
+scanModeCamera.addEventListener('click', () => setScanInputMode('camera'));
+
+$('camera-capture-btn').addEventListener('click', () => {
+  hideAlert(scanStatus);
+  scanCurrentVideoFrame(true);
+});
+
+$('camera-flip-btn').addEventListener('click', () => {
+  state.cameraFacing = state.cameraFacing === 'environment' ? 'user' : 'environment';
+  startCamera();
+});
+
+$('camera-stop-btn').addEventListener('click', () => {
+  setScanInputMode('upload');
+});
 
 bindDropzone({
   dropzone: $('scan-dropzone'),

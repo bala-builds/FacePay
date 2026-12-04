@@ -1,4 +1,4 @@
-const CACHE_NAME = 'facepay-v1';
+const CACHE_NAME = 'facepay-v2';
 
 const APP_SHELL = [
   './',
