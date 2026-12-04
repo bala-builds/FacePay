@@ -27,7 +27,7 @@ const tabScan = $('tab-scan');
 const panelCreate = $('panel-create');
 const panelScan = $('panel-scan');
 
-function switchMode(mode) {
+function switchMode(mode, { autoCamera = true } = {}) {
   const isCreate = mode === 'create';
   if (isCreate && typeof stopCamera === 'function') {
     stopCamera();
@@ -40,6 +40,10 @@ function switchMode(mode) {
   panelScan.hidden = isCreate;
   panelCreate.classList.toggle('is-active', isCreate);
   panelScan.classList.toggle('is-active', !isCreate);
+
+  if (!isCreate && autoCamera && typeof startCamera === 'function') {
+    startCamera();
+  }
 }
 
 tabCreate.addEventListener('click', () => switchMode('create'));
@@ -220,7 +224,7 @@ $('test-scan-btn').addEventListener('click', () => {
   state.watermarkedCanvas.toBlob((blob) => {
     if (!blob) return;
     const file = new File([blob], state.lastFileName, { type: 'image/png' });
-    switchMode('scan');
+    switchMode('scan', { autoCamera: false });
     handleScanFile(file);
   }, 'image/png');
 });
@@ -332,6 +336,7 @@ function applyDecodedPayload(payload) {
 }
 
 async function handleScanFile(file) {
+  stopCamera();
   hideAlert(scanStatus);
   resetScanResult();
 
@@ -359,13 +364,10 @@ async function handleScanFile(file) {
   }
 }
 
-// --- Live Camera Scanning ---
-const scanModeUpload = $('scan-mode-upload');
-const scanModeCamera = $('scan-mode-camera');
-const scanUploadWrap = $('scan-upload-wrap');
-const scanCameraWrap = $('scan-camera-wrap');
+// --- Live Camera Auto-Scanning ---
 const scanVideo = $('scan-video');
 const cameraBadge = $('camera-badge');
+let isScanningFrame = false;
 
 function stopCamera() {
   if (state.cameraTimer) {
@@ -379,46 +381,46 @@ function stopCamera() {
     state.cameraStream = null;
   }
   scanVideo.srcObject = null;
+  isScanningFrame = false;
 }
 
-function scanCurrentVideoFrame(isManual = false) {
-  if (!state.cameraStream || scanVideo.readyState < 2) return;
+function scanCurrentVideoFrame() {
+  if (isScanningFrame || !state.cameraStream || scanVideo.readyState < 2) return;
   const vw = scanVideo.videoWidth;
   const vh = scanVideo.videoHeight;
   if (!vw || !vh) return;
 
-  // 1. Try full frame
-  let extraction = extractFromSource(scanVideo, vw, vh);
+  isScanningFrame = true;
+  try {
+    // 1. Try full frame
+    let extraction = extractFromSource(scanVideo, vw, vh);
 
-  // 2. Try center reticle crop (72% of frame)
-  if (!extraction.found) {
-    const cw = Math.round(vw * 0.72);
-    const ch = Math.round(vh * 0.72);
-    const sx = Math.round((vw - cw) / 2);
-    const sy = Math.round((vh - ch) / 2);
-    const cropCanvas = document.createElement('canvas');
-    const target = computeWorkingDimensions(cw, ch);
-    cropCanvas.width = target.width;
-    cropCanvas.height = target.height;
-    cropCanvas
-      .getContext('2d', { willReadFrequently: true })
-      .drawImage(scanVideo, sx, sy, cw, ch, 0, 0, target.width, target.height);
-    extraction = extractWatermark(
-      cropCanvas.getContext('2d').getImageData(0, 0, target.width, target.height)
-    );
-  }
+    // 2. Try center reticle crop ratios (72% matching reticle, and 58%)
+    if (!extraction.found) {
+      const cropCanvas = document.createElement('canvas');
+      const cropCtx = cropCanvas.getContext('2d', { willReadFrequently: true });
+      for (const ratio of [0.72, 0.58]) {
+        const cw = Math.round(vw * ratio);
+        const ch = Math.round(vh * ratio);
+        const sx = Math.round((vw - cw) / 2);
+        const sy = Math.round((vh - ch) / 2);
+        const target = computeWorkingDimensions(cw, ch);
+        cropCanvas.width = target.width;
+        cropCanvas.height = target.height;
+        cropCtx.drawImage(scanVideo, sx, sy, cw, ch, 0, 0, target.width, target.height);
+        extraction = extractWatermark(
+          cropCtx.getImageData(0, 0, target.width, target.height)
+        );
+        if (extraction.found) break;
+      }
+    }
 
-  if (extraction.found && applyDecodedPayload(extraction.payload)) {
-    cameraBadge.textContent = 'Decoded!';
-    stopCamera();
-    return;
-  }
-
-  if (isManual) {
-    showAlert(
-      scanStatus,
-      'No FacePay watermark detected in this frame. Hold steady, reduce glare, or switch to Upload for lossless PNG extraction.'
-    );
+    if (extraction.found && applyDecodedPayload(extraction.payload)) {
+      cameraBadge.textContent = 'Decoded!';
+      stopCamera();
+    }
+  } finally {
+    isScanningFrame = false;
   }
 }
 
@@ -428,9 +430,10 @@ async function startCamera() {
   stopCamera();
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    cameraBadge.textContent = 'Camera unavailable';
     showAlert(
       scanStatus,
-      'Live camera access requires a supported browser over HTTPS or localhost.'
+      'Live camera requires HTTPS or localhost. You can still upload a FacePay image below.'
     );
     return;
   }
@@ -448,49 +451,18 @@ async function startCamera() {
     state.cameraStream = stream;
     scanVideo.srcObject = stream;
     await scanVideo.play();
-    cameraBadge.textContent = 'Scanning…';
+    cameraBadge.textContent = 'Auto-scanning…';
 
-    state.cameraTimer = setInterval(() => scanCurrentVideoFrame(false), 650);
+    state.cameraTimer = setInterval(scanCurrentVideoFrame, 500);
   } catch (err) {
     const msg =
       err.name === 'NotAllowedError'
-        ? 'Camera permission was denied. Allow camera access or use Upload.'
-        : 'Could not start camera. Check device permissions or use Upload.';
+        ? 'Camera permission denied. Allow camera access or upload a FacePay image below.'
+        : 'Could not start camera. You can upload a FacePay image below.';
     showAlert(scanStatus, msg);
     cameraBadge.textContent = 'Camera unavailable';
   }
 }
-
-function setScanInputMode(mode) {
-  const isCamera = mode === 'camera';
-  scanModeUpload.classList.toggle('is-active', !isCamera);
-  scanModeCamera.classList.toggle('is-active', isCamera);
-  scanUploadWrap.classList.toggle('hidden', isCamera);
-  scanCameraWrap.classList.toggle('hidden', !isCamera);
-
-  if (isCamera) {
-    startCamera();
-  } else {
-    stopCamera();
-  }
-}
-
-scanModeUpload.addEventListener('click', () => setScanInputMode('upload'));
-scanModeCamera.addEventListener('click', () => setScanInputMode('camera'));
-
-$('camera-capture-btn').addEventListener('click', () => {
-  hideAlert(scanStatus);
-  scanCurrentVideoFrame(true);
-});
-
-$('camera-flip-btn').addEventListener('click', () => {
-  state.cameraFacing = state.cameraFacing === 'environment' ? 'user' : 'environment';
-  startCamera();
-});
-
-$('camera-stop-btn').addEventListener('click', () => {
-  setScanInputMode('upload');
-});
 
 bindDropzone({
   dropzone: $('scan-dropzone'),
