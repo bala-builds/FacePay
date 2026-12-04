@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0a0a0b" />
+
+  <!-- Subtle frequency-domain ring -->
+  <circle cx="256" cy="256" r="154" stroke="#ffffff" stroke-opacity="0.18" stroke-width="6" stroke-dasharray="10 14" />
+
+  <!-- Precision scan corner brackets -->
+  <path d="M116 172V132C116 123.163 123.163 116 132 116H172" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+  <path d="M340 116H380C388.837 116 396 123.163 396 132V172" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+  <path d="M396 340V380C396 388.837 388.837 396 380 396H340" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+  <path d="M172 396H132C123.163 396 116 388.837 116 380V340" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+
+  <!-- Minimalist portrait silhouette -->
+  <circle cx="256" cy="216" r="46" stroke="#ffffff" stroke-width="18" />
+  <path d="M174 344C182 300 215 278 256 278C297 278 330 300 338 344" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+</svg>
